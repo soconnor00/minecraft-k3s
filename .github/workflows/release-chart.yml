@@ -1,0 +1,55 @@
+name: Release Helm Chart
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-[0-9A-Za-z.-]+"
+
+permissions:
+  contents: write
+
+jobs:
+  package-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6 #
+
+      - name: Validate values.schema.json
+        run: python3 -m json.tool charts/minecraft-server/values.schema.json > /dev/null
+
+      - name: Install Helm
+        uses: azure/setup-helm@v5 #
+
+      - name: Lint and render chart
+        run: |
+          helm lint ./charts/minecraft-server
+          helm template minecraft ./charts/minecraft-server --namespace minecraft > /dev/null
+          helm template minecraft ./charts/minecraft-server --namespace minecraft --set networkPolicy.enabled=false > /dev/null
+
+      - name: Verify tag matches Chart.yaml version
+        env:
+          TAG_REF: ${{ github.ref_name }}
+        run: |
+          CHART_VERSION=$(awk '/^version:/ {print $2; exit}' charts/minecraft-server/Chart.yaml | tr -d '"')
+          TAG_VERSION="${TAG_REF#v}"
+          if [ "$CHART_VERSION" != "$TAG_VERSION" ]; then
+            echo "Mismatch: git tag is ${TAG_REF} (${TAG_VERSION}), but Chart.yaml version is ${CHART_VERSION}"
+            exit 1
+          fi
+
+      - name: Package Helm chart and checksums
+        run: |
+          mkdir -p dist
+          helm package ./charts/minecraft-server --destination dist
+          (cd dist && sha256sum ./*.tgz > SHA256SUMS.txt)
+          ls -la dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3 #
+        with:
+          files: |
+            dist/*.tgz
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
