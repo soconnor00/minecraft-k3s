@@ -1,0 +1,5 @@
+Minecraft server "{{ include "minecraft-server.fullname" . }}" has been deployed to namespace "{{ .Release.Namespace }}".
+
+- Connect on LAN / Tailscale (NodePort): <pi-ip>:{{ .Values.service.nodePort }}
+- Check pod logs:  kubectl logs -n {{ .Release.Namespace }} -f {{ include "minecraft-server.fullname" . }}-0
+- Whitelist user:  kubectl exec -n {{ .Release.Namespace }} -it {{ include "minecraft-server.fullname" . }}-0 -- rcon-cli whitelist add <username>

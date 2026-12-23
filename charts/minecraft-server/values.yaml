@@ -1,0 +1,42 @@
+image:
+  repository: itzg/minecraft-server
+  tag: latest
+  pullPolicy: IfNotPresent
+
+minecraft:
+  eula: true
+  type: PAPER
+  version: "26.3"
+  memory: "2G"
+  onlineMode: true
+  enableWhitelist: true
+  tz: "UTC"
+  plugins:
+    modrinthProjects: ""
+
+resources:
+  requests:
+    cpu: "500m"
+    memory: "2560Mi"
+  limits:
+    cpu: "2000m"
+    memory: "3072Mi"
+
+persistence:
+  storageClassName: local-path
+  size: 20Gi
+  keepOnUninstall: true
+
+service:
+  type: NodePort
+  port: 25565
+  nodePort: 30565
+
+networkPolicy:
+  enabled: true
+
+podSecurityContext: {}
+securityContext: {}
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []

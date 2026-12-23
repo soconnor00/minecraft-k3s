@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "minecraft-server.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "minecraft-server.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "minecraft-server.fullname" . }}-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "minecraft-server.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "minecraft-server.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: minecraft
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - containerPort: {{ .Values.service.port }}
+              name: mc
+          env:
+            - name: EULA
+              value: {{ ternary "TRUE" "FALSE" .Values.minecraft.eula | quote }}
+            - name: TYPE
+              value: {{ .Values.minecraft.type | quote }}
+            - name: VERSION
+              value: {{ .Values.minecraft.version | quote }}
+            - name: MEMORY
+              value: {{ .Values.minecraft.memory | quote }}
+            - name: ONLINE_MODE
+              value: {{ ternary "TRUE" "FALSE" .Values.minecraft.onlineMode | quote }}
+            - name: ENABLE_WHITELIST
+              value: {{ ternary "TRUE" "FALSE" .Values.minecraft.enableWhitelist | quote }}
+            - name: TZ
+              value: {{ .Values.minecraft.tz | quote }}
+            {{- if .Values.minecraft.plugins.modrinthProjects }}
+            - name: MODRINTH_PROJECTS
+              value: {{ .Values.minecraft.plugins.modrinthProjects | quote }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          resources:
+            requests:
+              cpu: {{ .Values.resources.requests.cpu | quote }}
+              memory: {{ .Values.resources.requests.memory | quote }}
+            limits:
+              cpu: {{ .Values.resources.limits.cpu | quote }}
+              memory: {{ .Values.resources.limits.memory | quote }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            tcpSocket:
+              port: {{ .Values.service.port }}
+            periodSeconds: 10
+            failureThreshold: 36
+          readinessProbe:
+            tcpSocket:
+              port: {{ .Values.service.port }}
+            periodSeconds: 10
+            failureThreshold: 12
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "minecraft-server.fullname" . }}-data
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}

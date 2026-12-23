@@ -1,0 +1,23 @@
+name: Lint Helm Chart
+
+on:
+  pull_request:
+    paths:
+      - "charts/minecraft-server/**"
+      - ".github/workflows/helm-lint.yml"
+  push:
+    branches:
+      - main
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Lint chart
+        run: helm lint ./charts/minecraft-server
+      - name: Template check (default & policy off)
+        run: |
+          helm template mc ./charts/minecraft-server --namespace minecraft > /dev/null
+          helm template mc ./charts/minecraft-server --namespace minecraft --set networkPolicy.enabled=false > /dev/null

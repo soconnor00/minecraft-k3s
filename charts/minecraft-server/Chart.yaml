@@ -1,0 +1,6 @@
+apiVersion: v2
+name: minecraft-server
+description: Single-node Minecraft server StatefulSet for K3s
+type: application
+version: 0.1.0
+appVersion: "26.3"

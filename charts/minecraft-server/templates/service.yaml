@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "minecraft-server.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "minecraft-server.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "minecraft-server.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: mc
+      port: {{ .Values.service.port }}
+      targetPort: {{ .Values.service.port }}
+      {{- if eq .Values.service.type "NodePort" }}
+      nodePort: {{ .Values.service.nodePort }}
+      {{- end }}
