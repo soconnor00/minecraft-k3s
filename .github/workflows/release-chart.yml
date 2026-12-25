@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   package-and-release:
@@ -46,6 +47,19 @@ jobs:
           helm package ./charts/minecraft-server --destination dist
           (cd dist && sha256sum ./*.tgz > SHA256SUMS.txt)
           ls -la dist
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push Helm chart to GHCR (OCI)
+        env:
+          CHART_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          helm push "minecraft-server-${CHART_VERSION}.tgz" "oci://ghcr.io/${{ github.repository_owner }}/charts"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3 #
