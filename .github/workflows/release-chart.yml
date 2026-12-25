@@ -56,11 +56,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push Helm chart to GHCR (OCI)
-        env:
-          CHART_VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          helm push "minecraft-server-${CHART_VERSION}.tgz" "oci://ghcr.io/${{ github.repository_owner }}/charts"
-
+        run: ARCHIVE="$(ls dist/minecraft-server-*.tgz | head -n 1)" test -n "$ARCHIVE" helm push "$ARCHIVE" "oci://ghcr.io/${{ github.repository_owner }}/charts"
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3 #
         with:
