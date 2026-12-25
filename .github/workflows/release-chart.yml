@@ -16,13 +16,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6 #
+        uses: actions/checkout@v6
 
       - name: Validate values.schema.json
         run: python3 -m json.tool charts/minecraft-server/values.schema.json > /dev/null
 
       - name: Install Helm
-        uses: azure/setup-helm@v5 #
+        uses: azure/setup-helm@v5
 
       - name: Lint and render chart
         run: |
@@ -31,6 +31,7 @@ jobs:
           helm template minecraft ./charts/minecraft-server --namespace minecraft --set networkPolicy.enabled=false > /dev/null
 
       - name: Verify tag matches Chart.yaml version
+        id: version
         env:
           TAG_REF: ${{ github.ref_name }}
         run: |
@@ -40,12 +41,15 @@ jobs:
             echo "Mismatch: git tag is ${TAG_REF} (${TAG_VERSION}), but Chart.yaml version is ${CHART_VERSION}"
             exit 1
           fi
+          echo "version=${CHART_VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Package Helm chart and checksums
+        env:
+          CHART_VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p dist
           helm package ./charts/minecraft-server --destination dist
-          (cd dist && sha256sum ./*.tgz > SHA256SUMS.txt)
+          (cd dist && sha256sum "minecraft-server-${CHART_VERSION}.tgz" > SHA256SUMS.txt)
           ls -la dist
 
       - name: Log in to GHCR
@@ -59,10 +63,12 @@ jobs:
         env:
           CHART_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          helm push "minecraft-server-${CHART_VERSION}.tgz" "oci://ghcr.io/${{ github.repository_owner }}/charts"
+          ARCHIVE="dist/minecraft-server-${CHART_VERSION}.tgz"
+          test -f "$ARCHIVE"
+          helm push "$ARCHIVE" "oci://ghcr.io/${{ github.repository_owner }}/charts"
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3 #
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             dist/*.tgz
