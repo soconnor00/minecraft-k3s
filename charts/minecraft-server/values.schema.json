@@ -21,6 +21,14 @@
         "memory": { "type": "string", "pattern": "^[0-9]+[GM]$" },
         "onlineMode": { "type": "boolean" },
         "enableWhitelist": { "type": "boolean" },
+       "whitelist": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]{1,16}$"
+          },
+          "uniqueItems": true
+        },
         "tz": { "type": "string" },
         "plugins": {
           "type": "object",

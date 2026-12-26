@@ -10,6 +10,7 @@ minecraft:
   memory: "2G"
   onlineMode: true
   enableWhitelist: true
+  whitelist: []
   tz: "UTC"
   plugins:
     modrinthProjects: ""

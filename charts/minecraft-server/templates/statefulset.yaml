@@ -44,6 +44,12 @@ spec:
               value: {{ ternary "TRUE" "FALSE" .Values.minecraft.onlineMode | quote }}
             - name: ENABLE_WHITELIST
               value: {{ ternary "TRUE" "FALSE" .Values.minecraft.enableWhitelist | quote }}
+            {{- with .Values.minecraft.whitelist }}
+            - name: WHITELIST
+              value: {{ join "," . | quote }}
+            - name: EXISTING_WHITELIST_FILE
+              value: "SYNCHRONIZE"
+            {{- end }}
             - name: TZ
               value: {{ .Values.minecraft.tz | quote }}
             {{- if .Values.minecraft.plugins.modrinthProjects }}
