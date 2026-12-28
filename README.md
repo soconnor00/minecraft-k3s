@@ -70,6 +70,8 @@ helm upgrade --install minecraft ./charts/minecraft-server \
 | `persistence.storageClassName` | `local-path` | StorageClass for world data at `/data`. |
 | `persistence.keepOnUninstall` | `true` | Adds `helm.sh/resource-policy: keep` to prevent Helm from deleting the PVC on uninstall. |
 | `networkPolicy.enabled` | `true` | Toggles `templates/networkpolicy.yaml`. |
+| `automountServiceAccountToken` | `false` | Whether the pod gets a Kubernetes API token. The server does not need one. |
+| `hostUsers` | `true` | Set to `false` to run the pod in its own user namespace, so its users map to unprivileged IDs on the host. Needs support from the cluster and storage. |
 | `podSecurityContext` / `securityContext` | `{}` | Optional pod and container security hardening overrides. |
 | `extraEnv`, `extraVolumes`, `extraVolumeMounts` | `[]` | Pass-through hooks for secrets, config maps, or future TCP relays. |
 | `extraContainers` | `[]` | Sidecar containers added to the server pod, such as backups. |
