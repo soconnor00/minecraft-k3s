@@ -1,3 +1,11 @@
+{{- $claim := printf "%s-data" (include "minecraft-server.fullname" .) }}
+{{- $legacyName := include "minecraft-server.legacyFullname" . }}
+{{- $legacyClaim := printf "%s-data" $legacyName }}
+{{- if ne $claim $legacyClaim }}
+{{- if and (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $legacyClaim) (not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $claim)) }}
+{{- fail (printf "\n\nStopped to protect your world: it is in volume claim %q, but this install would create a new, empty claim %q.\nTo keep the current names, set fullnameOverride: %s\nTo switch to the new names, see \"Renaming an existing install\" in the README:\nhttps://github.com/soconnor00/minecraft-k3s#renaming-an-existing-install\n" $legacyClaim $claim $legacyName) }}
+{{- end }}
+{{- end }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

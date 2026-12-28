@@ -61,7 +61,7 @@ helm upgrade --install minecraft ./charts/minecraft-server \
 
 | Key | Default | Purpose |
 | --- | --- | --- |
-| `fullnameOverride` | `""` | Sets the exact name for all resources (e.g., `minecraft` gives the pod `minecraft-0`). Changing it on an existing install creates a new, empty world volume. |
+| `fullnameOverride` | `""` | Name for all resources, instead of the release name. Changing it on an existing install also changes which world volume is used; see [Renaming an existing install](#renaming-an-existing-install). |
 | `image.tag` | `2026.12.1-java25` | Pinned `itzg/minecraft-server` release. |
 | `image.pullPolicy` | `IfNotPresent` | Avoids re-pulling `itzg/minecraft-server` on every restart. |
 | `minecraft.plugins.modrinthProjects` | `[]` | List of Modrinth project slugs, optionally pinned to a version (e.g., `["viaversion", "coreprotect:25.0"]`). |
@@ -75,6 +75,61 @@ helm upgrade --install minecraft ./charts/minecraft-server \
 | `podSecurityContext` / `securityContext` | `{}` | Optional pod and container security hardening overrides. |
 | `extraEnv`, `extraVolumes`, `extraVolumeMounts` | `[]` | Pass-through hooks for secrets, config maps, or future TCP relays. |
 | `extraContainers` | `[]` | Sidecar containers added to the server pod, such as backups. |
+
+## Upgrading
+
+### To 0.3.0
+
+Back up your world first; the upgrade restarts the server.
+
+**Resources have shorter names.** They are now named after the release, so release `minecraft` gives the pod `minecraft-0` instead of `minecraft-minecraft-server-0`. The volume claim holding your world is renamed too, so choose one of these before upgrading:
+
+* **Keep your current names (simplest):** set `fullnameOverride` to the old name, such as `minecraft-minecraft-server`. Nothing else is needed.
+* **Switch to the new names:** follow [Renaming an existing install](#renaming-an-existing-install).
+
+If you do neither, the chart stops the upgrade before changing anything. That check needs access to the cluster, so it **does not work** with tools that only render the chart, such as `helm template` or Argo CD. With those, the server could start with a new, empty world.
+
+Also check your values for these changes:
+
+* **Unknown settings are rejected.** A misspelled or unsupported key now fails the upgrade instead of being ignored.
+* **The default image is pinned** to a release instead of `latest`. Set `image.tag` to use a different one.
+* **The pod no longer gets a Kubernetes API token.** Set `automountServiceAccountToken: true` if a sidecar needs it.
+* **Shutdown can take up to 120 seconds**, set by `terminationGracePeriodSeconds`.
+
+### Renaming an existing install
+
+Renaming an install also renames its volume claim. To keep your world, move its volume to the new claim. This example moves release `minecraft` from the names used before 0.3.0 to the current ones. If a GitOps tool manages the release, pause it first.
+
+1. Back up the world and copy the backup to another machine.
+2. Keep the volume when its claim is deleted. Continue only if this prints `Retain`:
+
+   ```bash
+   PV=$(kubectl get pvc -n minecraft minecraft-minecraft-server-data -o jsonpath='{.spec.volumeName}')
+   kubectl patch pv "$PV" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+   kubectl get pv "$PV" -o jsonpath='{.spec.persistentVolumeReclaimPolicy}{"\n"}'
+   ```
+
+3. Uninstall the release, wait for the pod to stop, and delete the old claim:
+
+   ```bash
+   helm uninstall minecraft -n minecraft
+   kubectl wait -n minecraft --for=delete pod/minecraft-minecraft-server-0 --timeout=180s
+   kubectl delete pvc -n minecraft minecraft-minecraft-server-data
+   ```
+
+4. Reserve the volume for the new claim. Continue only if its status is `Available`:
+
+   ```bash
+   kubectl patch pv "$PV" --type=json -p '[{"op":"replace","path":"/spec/claimRef","value":{"apiVersion":"v1","kind":"PersistentVolumeClaim","namespace":"minecraft","name":"minecraft-data"}}]'
+   kubectl get pv "$PV"
+   ```
+
+5. Install again, without `fullnameOverride` in your values. Check that `minecraft-data` is bound to the same volume:
+
+   ```bash
+   helm upgrade --install minecraft ./charts/minecraft-server -n minecraft -f your-values.yaml
+   kubectl get pvc -n minecraft minecraft-data
+   ```
 
 ## Linting & Validation
 
@@ -102,18 +157,18 @@ helm template mc ./charts/minecraft-server --namespace minecraft --set networkPo
 
 ## Operational Checks
 
-With the release name `minecraft` used above, the pod is `minecraft-minecraft-server-0`.
+With the release name `minecraft` used above, the pod is `minecraft-0`.
 
 ```bash
 # Watch server startup logs
-kubectl logs -n minecraft -f minecraft-minecraft-server-0
+kubectl logs -n minecraft -f minecraft-0
 
 # Check loaded plugins via RCON
-kubectl exec -n minecraft -it minecraft-minecraft-server-0 -- rcon-cli plugins
+kubectl exec -n minecraft -it minecraft-0 -- rcon-cli plugins
 
 # Add a player to the whitelist (only if minecraft.whitelist is empty;
 # otherwise add them there, or the change is reset on restart)
-kubectl exec -n minecraft -it minecraft-minecraft-server-0 -- rcon-cli whitelist add <username>
+kubectl exec -n minecraft -it minecraft-0 -- rcon-cli whitelist add <username>
 ```
 
 ## AI Usage
