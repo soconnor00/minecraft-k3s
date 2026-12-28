@@ -5,17 +5,19 @@ A reusable, hardened Helm chart for running a persistent **Paper** Minecraft ser
 ## Features
 
 * **Persistent storage:** Unconditional `local-path` PVC mounted at `/data`, with `helm.sh/resource-policy: keep` enabled by default (`persistence.keepOnUninstall: true`).
-* **Hardening defaults:** Toggleable `NetworkPolicy`, `podSecurityContext` / `securityContext` pass-throughs, and strict `values.schema.json` validation.
-* **Clean extension hooks:** `extraEnv`, `extraVolumes`, and `extraVolumeMounts` allow attaching secrets, config maps, or sidecars/relays without modifying chart templates.
+* **Hardening defaults:** Toggleable `NetworkPolicy`, `podSecurityContext` / `securityContext` pass-throughs, and strict `values.schema.json` validation that rejects unknown settings.
+* **Clean extension hooks:** `extraEnv`, `extraVolumes`, `extraVolumeMounts`, and `extraContainers` allow attaching secrets, config maps, or sidecars/relays without modifying chart templates.
 * **Pi-friendly image defaults:** `image.pullPolicy` defaults to `IfNotPresent` to avoid redundant large image pulls on restart.
 
 ## Repository Layout
 
 ```text
-minecraft-k8s/
+minecraft-k3s/
 ├── .github/
 │   └── workflows/
-│       └── helm-lint.yml
+│       ├── helm-lint.yml
+│       └── release-chart.yml
+├── Makefile
 ├── README.md
 └── charts/
     └── minecraft-server/
@@ -27,6 +29,7 @@ minecraft-k8s/
             ├── pvc.yaml
             ├── statefulset.yaml
             ├── service.yaml
+            ├── service-headless.yaml
             ├── networkpolicy.yaml
             └── NOTES.txt
 ```
@@ -58,13 +61,18 @@ helm upgrade --install minecraft ./charts/minecraft-server \
 
 | Key | Default | Purpose |
 | --- | --- | --- |
+| `fullnameOverride` | `""` | Sets the exact name for all resources (e.g., `minecraft` gives the pod `minecraft-0`). Changing it on an existing install creates a new, empty world volume. |
+| `image.tag` | `2026.12.1-java25` | Pinned `itzg/minecraft-server` release. |
 | `image.pullPolicy` | `IfNotPresent` | Avoids re-pulling `itzg/minecraft-server` on every restart. |
-| `minecraft.plugins.modrinthProjects` | `""` | Comma-separated Modrinth project slugs (e.g., `"viaversion,chunky,spark"`). |
+| `minecraft.plugins.modrinthProjects` | `[]` | List of Modrinth project slugs, optionally pinned to a version (e.g., `["viaversion", "coreprotect:25.0"]`). |
+| `minecraft.whitelist` | `[]` | List of player names. When set, it replaces the server's whitelist on every start. |
+| `terminationGracePeriodSeconds` | `120` | Time allowed for a clean shutdown. `STOP_DURATION` is set to 10 seconds less. |
 | `persistence.storageClassName` | `local-path` | StorageClass for world data at `/data`. |
 | `persistence.keepOnUninstall` | `true` | Adds `helm.sh/resource-policy: keep` to prevent Helm from deleting the PVC on uninstall. |
 | `networkPolicy.enabled` | `true` | Toggles `templates/networkpolicy.yaml`. |
 | `podSecurityContext` / `securityContext` | `{}` | Optional pod and container security hardening overrides. |
 | `extraEnv`, `extraVolumes`, `extraVolumeMounts` | `[]` | Pass-through hooks for secrets, config maps, or future TCP relays. |
+| `extraContainers` | `[]` | Sidecar containers added to the server pod, such as backups. |
 
 ## Linting & Validation
 
@@ -92,15 +100,18 @@ helm template mc ./charts/minecraft-server --namespace minecraft --set networkPo
 
 ## Operational Checks
 
+With the release name `minecraft` used above, the pod is `minecraft-minecraft-server-0`.
+
 ```bash
 # Watch server startup logs
-kubectl logs -n minecraft -f minecraft-0
+kubectl logs -n minecraft -f minecraft-minecraft-server-0
 
 # Check loaded plugins via RCON
-kubectl exec -n minecraft -it minecraft-0 -- rcon-cli plugins
+kubectl exec -n minecraft -it minecraft-minecraft-server-0 -- rcon-cli plugins
 
-# Add a player to the whitelist
-kubectl exec -n minecraft -it minecraft-0 -- rcon-cli whitelist add <username>
+# Add a player to the whitelist (only if minecraft.whitelist is empty;
+# otherwise add them there, or the change is reset on restart)
+kubectl exec -n minecraft -it minecraft-minecraft-server-0 -- rcon-cli whitelist add <username>
 ```
 
 ## AI Usage

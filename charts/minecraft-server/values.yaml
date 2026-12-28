@@ -1,6 +1,9 @@
+nameOverride: ""
+fullnameOverride: ""
+
 image:
   repository: itzg/minecraft-server
-  tag: latest
+  tag: "2026.12.1-java25"
   pullPolicy: IfNotPresent
 
 minecraft:
@@ -36,8 +39,11 @@ service:
 networkPolicy:
   enabled: true
 
+terminationGracePeriodSeconds: 120
+
 podSecurityContext: {}
 securityContext: {}
 extraEnv: []
 extraVolumes: []
 extraVolumeMounts: []
+extraContainers: []

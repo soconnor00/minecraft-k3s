@@ -74,3 +74,4 @@ jobs:
             dist/*.tgz
             dist/SHA256SUMS.txt
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
