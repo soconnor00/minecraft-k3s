@@ -52,9 +52,9 @@ spec:
             {{- end }}
             - name: TZ
               value: {{ .Values.minecraft.tz | quote }}
-            {{- if .Values.minecraft.plugins.modrinthProjects }}
+            {{- with .Values.minecraft.plugins.modrinthProjects }}
             - name: MODRINTH_PROJECTS
-              value: {{ .Values.minecraft.plugins.modrinthProjects | quote }}
+              value: {{ join "," . | quote }}
             {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}

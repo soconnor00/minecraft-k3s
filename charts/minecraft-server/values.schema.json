@@ -33,7 +33,11 @@
         "plugins": {
           "type": "object",
           "properties": {
-            "modrinthProjects": { "type": "string" }
+            "modrinthProjects": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "uniqueItems": true
+            }
           }
         }
       }
