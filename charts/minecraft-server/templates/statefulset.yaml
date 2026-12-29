@@ -80,13 +80,15 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
           startupProbe:
-            tcpSocket:
-              port: {{ .Values.service.port }}
+            exec:
+              command: ["mc-health"]
+            timeoutSeconds: 10
             periodSeconds: 10
             failureThreshold: 36
           readinessProbe:
-            tcpSocket:
-              port: {{ .Values.service.port }}
+            exec:
+              command: ["mc-health"]
+            timeoutSeconds: 10
             periodSeconds: 10
             failureThreshold: 12
         {{- with .Values.extraContainers }}
