@@ -6,7 +6,7 @@ A reusable, hardened Helm chart for running a persistent **Paper** Minecraft ser
 
 * **Persistent storage:** Unconditional `local-path` PVC mounted at `/data`, with `helm.sh/resource-policy: keep` enabled by default (`persistence.keepOnUninstall: true`).
 * **Hardening defaults:** Toggleable `NetworkPolicy`, `podSecurityContext` / `securityContext` pass-throughs, and strict `values.schema.json` validation that rejects unknown settings.
-* **Clean extension hooks:** `extraEnv`, `extraVolumes`, `extraVolumeMounts`, and `extraContainers` allow attaching secrets, config maps, or sidecars/relays without modifying chart templates.
+* **Clean extension hooks:** `extraEnv`, `extraVolumes`, `extraVolumeMounts`, and `extraContainers` allow attaching secrets, config maps, or sidecars such as backups without modifying chart templates.
 * **Pi-friendly image defaults:** `image.pullPolicy` defaults to `IfNotPresent` to avoid redundant large image pulls on restart.
 
 ## Repository Layout
@@ -38,24 +38,30 @@ minecraft-k3s/
 
 ### 1. Deploy With Default `values.yaml`
 
-```bash
-kubectl create namespace minecraft --dry-run=client -o yaml | kubectl apply -f -
+Install a published version of the chart, with no need to clone this repository. See [Releases](https://github.com/soconnor00/minecraft-k3s/releases) for the latest version:
 
-helm upgrade --install minecraft ./charts/minecraft-server \
-  --namespace minecraft
+```bash
+helm upgrade --install minecraft oci://ghcr.io/soconnor00/charts/minecraft-server \
+  --version 0.3.1 \
+  --namespace minecraft --create-namespace
 ```
+
+To install from a clone instead, replace the `oci://` address with `./charts/minecraft-server` and leave out `--version`.
+
+The whitelist is on and empty by default, so nobody can join until you [add players](#operational-checks). Players on your network connect to `<node-ip>:30565`.
 
 ### 2. Deploy With Environment-Specific Overrides (Recommended)
 
-Keep server-specific configuration (hardware tuning, plugin lists, `NodePort`, whitelists, relay hooks) in a **separate private repository** or a gitignored local file (`values.local.yaml`), and layer it on top of the chart defaults:
+Keep server-specific configuration (hardware tuning, plugin lists, `NodePort`, whitelists) in a **separate private repository** or a gitignored local file (`values.local.yaml`), and layer it on top of the chart defaults:
 
 ```bash
-helm upgrade --install minecraft ./charts/minecraft-server \
-  --namespace minecraft \
+helm upgrade --install minecraft oci://ghcr.io/soconnor00/charts/minecraft-server \
+  --version 0.3.1 \
+  --namespace minecraft --create-namespace \
   -f /path/to/your-private-ops-repo/values-prod.yaml
 ```
 
-> **Note:** Keep credentials (RCON passwords, VPS relay tokens) in Kubernetes `Secret`s rather than committing them to any Git repository—public or private.
+> **Note:** Keep credentials (RCON passwords, tunnel keys) in Kubernetes `Secret`s rather than committing them to any Git repository—public or private.
 
 ## Configuration Overview
 
@@ -64,17 +70,41 @@ helm upgrade --install minecraft ./charts/minecraft-server \
 | `fullnameOverride` | `""` | Name for all resources, instead of the release name. Changing it on an existing install also changes which world volume is used; see [Renaming an existing install](#renaming-an-existing-install). |
 | `image.tag` | `2026.12.1-java25` | Pinned `itzg/minecraft-server` release. |
 | `image.pullPolicy` | `IfNotPresent` | Avoids re-pulling `itzg/minecraft-server` on every restart. |
+| `minecraft.version` | `26.3` | Minecraft version. Back up first: a newer version upgrades the world, which can't be undone by changing it back. |
+| `minecraft.memory` | `2G` | Java heap size. Keep it well below `resources.limits.memory`, since Java needs extra memory on top. |
+| `minecraft.onlineMode` | `true` | Checks that players own the account they join with. The whitelist can't be trusted without it. |
+| `minecraft.enableWhitelist` | `true` | Only lets whitelisted players join. |
 | `minecraft.plugins.modrinthProjects` | `[]` | List of Modrinth project slugs, optionally pinned to a version (e.g., `["viaversion", "coreprotect:25.0"]`). |
 | `minecraft.whitelist` | `[]` | List of player names. When set, it replaces the server's whitelist on every start. |
+| `resources` | 2560Mi / 3072Mi memory | CPU and memory requests and limits. |
+| `service.type` / `service.nodePort` | `NodePort` / `30565` | How the server is exposed on your network, and on which port. |
 | `terminationGracePeriodSeconds` | `120` | Time allowed for a clean shutdown. `STOP_DURATION` is set to 10 seconds less. |
 | `persistence.storageClassName` | `local-path` | StorageClass for world data at `/data`. |
 | `persistence.keepOnUninstall` | `true` | Adds `helm.sh/resource-policy: keep` to prevent Helm from deleting the PVC on uninstall. |
-| `networkPolicy.enabled` | `true` | Toggles `templates/networkpolicy.yaml`. |
+| `networkPolicy.enabled` | `true` | Only allows incoming connections to the Minecraft port, and outgoing ones to DNS and public ports 80 and 443. Applies to sidecars too. |
 | `automountServiceAccountToken` | `false` | Whether the pod gets a Kubernetes API token. The server does not need one. |
 | `hostUsers` | `true` | Set to `false` to run the pod in its own user namespace, so its users map to unprivileged IDs on the host. Needs support from the cluster and storage. |
 | `podSecurityContext` / `securityContext` | `{}` | Optional pod and container security hardening overrides. |
-| `extraEnv`, `extraVolumes`, `extraVolumeMounts` | `[]` | Pass-through hooks for secrets, config maps, or future TCP relays. |
+| `extraEnv`, `extraVolumes`, `extraVolumeMounts` | `[]` | Pass-through hooks for secrets, config maps, and extra volumes. |
 | `extraContainers` | `[]` | Sidecar containers added to the server pod, such as backups. |
+
+## Access From Outside Your Network
+
+A tunnel service such as [playit.gg](https://playit.gg) lets friends join without opening a port on your router or sharing your home IP address. The chart does not include one.
+
+Run the tunnel agent as its own Deployment in a separate namespace, not in `extraContainers`. The chart's `NetworkPolicy` also applies to sidecars and blocks the ports many tunnels need. Keeping the agent separate also keeps it away from your world files and RCON.
+
+Point the tunnel at the server's address inside the cluster, which is `<release>.<namespace>.svc.cluster.local:25565`. For the Quick Start install:
+
+```text
+minecraft.minecraft.svc.cluster.local:25565
+```
+
+Before sharing the address:
+
+* **Keep `minecraft.onlineMode` and `minecraft.enableWhitelist` set to `true`.** Anyone can find a public address, and these are what keep strangers out.
+* **Don't rely on IP bans.** All players can appear to come from the tunnel agent's IP address, so banning one could block everyone.
+* **Limit what the agent can reach.** Give it a `NetworkPolicy` that only allows DNS, the Minecraft port and the public internet.
 
 ## Upgrading
 
