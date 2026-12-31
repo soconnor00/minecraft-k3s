@@ -43,8 +43,31 @@ service:
   port: 25565
   nodePort: 30565
 
+backup:
+  enabled: false
+  image:
+    repository: itzg/mc-backup
+    tag: "2026.12.4"
+    pullPolicy: IfNotPresent
+  secrets: []
+  env:
+    BACKUP_METHOD: restic
+    BACKUP_INTERVAL: 24h
+    INITIAL_DELAY: 5m
+    PRUNE_RESTIC_RETENTION: "--keep-daily 7 --keep-weekly 4 --keep-monthly 6"
+    EXCLUDES: "*.jar,*.tmp,/data/cache,/data/libraries,/data/logs,/data/versions"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  extraVolumeMounts: []
+
 networkPolicy:
   enabled: true
+  extraEgress: []
 
 terminationGracePeriodSeconds: 120
 

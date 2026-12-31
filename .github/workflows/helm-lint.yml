@@ -17,7 +17,8 @@ jobs:
       - uses: azure/setup-helm@v5
       - name: Lint chart
         run: helm lint ./charts/minecraft-server
-      - name: Template check (default & policy off)
+      - name: Template check (default, policy off & backups on)
         run: |
           helm template mc ./charts/minecraft-server --namespace minecraft > /dev/null
           helm template mc ./charts/minecraft-server --namespace minecraft --set networkPolicy.enabled=false > /dev/null
+          helm template mc ./charts/minecraft-server --namespace minecraft --set backup.enabled=true --set 'backup.secrets={minecraft-backup}' > /dev/null

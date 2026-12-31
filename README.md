@@ -5,8 +5,9 @@ A reusable, hardened Helm chart for running a persistent **Paper** Minecraft ser
 ## Features
 
 * **Persistent storage:** Unconditional `local-path` PVC mounted at `/data`, with `helm.sh/resource-policy: keep` enabled by default (`persistence.keepOnUninstall: true`).
+* **Optional backups:** A built-in [`itzg/mc-backup`](https://github.com/itzg/docker-mc-backup) sidecar saves the world on a schedule, off by default. See [Backups](#backups).
 * **Hardening defaults:** Toggleable `NetworkPolicy`, `podSecurityContext` / `securityContext` pass-throughs, and strict `values.schema.json` validation that rejects unknown settings.
-* **Clean extension hooks:** `extraEnv`, `extraVolumes`, `extraVolumeMounts`, and `extraContainers` allow attaching secrets, config maps, or sidecars such as backups without modifying chart templates.
+* **Clean extension hooks:** `extraEnv`, `extraVolumes`, `extraVolumeMounts`, and `extraContainers` allow attaching secrets, config maps, or sidecars without modifying chart templates.
 * **Pi-friendly image defaults:** `image.pullPolicy` defaults to `IfNotPresent` to avoid redundant large image pulls on restart.
 
 ## Repository Layout
@@ -25,6 +26,7 @@ minecraft-k3s/
         ├── values.yaml
         ├── values.schema.json
         └── templates/
+            ├── _backup.tpl
             ├── _helpers.tpl
             ├── pvc.yaml
             ├── statefulset.yaml
@@ -86,12 +88,17 @@ helm upgrade --install minecraft oci://ghcr.io/soconnor00/charts/minecraft-serve
 | `terminationGracePeriodSeconds` | `120` | Time allowed for a clean shutdown. `STOP_DURATION` is set to 10 seconds less. |
 | `persistence.storageClassName` | `local-path` | StorageClass for world data at `/data`. |
 | `persistence.keepOnUninstall` | `true` | Adds `helm.sh/resource-policy: keep` to prevent Helm from deleting the PVC on uninstall. |
+| `backup.enabled` | `false` | Adds a backup sidecar; see [Backups](#backups). |
+| `backup.secrets` | `[]` | Names of Secrets whose keys are passed to the backup container as environment variables. |
+| `backup.env` | restic, every 24h | Environment variables for the backup container. |
+| `backup.image`, `backup.resources`, `backup.extraVolumeMounts` | see `values.yaml` | Image, resources and extra mounts for the backup container. |
 | `networkPolicy.enabled` | `true` | Only allows incoming connections to the Minecraft port, and outgoing ones to DNS and public ports 80 and 443. Applies to sidecars too. |
+| `networkPolicy.extraEgress` | `[]` | Extra outgoing connections to allow; see [Allowing More Outgoing Connections](#allowing-more-outgoing-connections). |
 | `automountServiceAccountToken` | `false` | Whether the pod gets a Kubernetes API token. The server does not need one. |
 | `hostUsers` | `true` | Set to `false` to run the pod in its own user namespace, so its users map to unprivileged IDs on the host. Needs support from the cluster and storage. |
 | `podSecurityContext` / `securityContext` | `{}` | Optional pod and container security hardening overrides. |
 | `extraEnv`, `extraVolumes`, `extraVolumeMounts` | `[]` | Pass-through hooks for secrets, config maps, and extra volumes. |
-| `extraContainers` | `[]` | Sidecar containers added to the server pod, such as backups. |
+| `extraContainers` | `[]` | Sidecar containers added to the server pod. For backups, use `backup` instead. |
 
 ### Server Icon
 
@@ -112,6 +119,86 @@ minecraft:
 Restart the server after changing the image. If you deploy the image with Flux, add it to `.sourceignore` with a leading `!`, because Flux skips `.png` files by default.
 
 Clearing `motd`, `hideOnlinePlayers` or `icon` leaves the last value in the world volume. To undo one, set a new value instead, such as `hideOnlinePlayers: false`.
+
+## Backups
+
+Backups are off by default. When enabled, a sidecar uses [restic](https://restic.net) to save an encrypted copy of the world five minutes after each server start, then every 24 hours. It keeps 7 daily, 4 weekly and 6 monthly backups.
+
+1. Create a Secret with your storage details. This example is for S3-compatible storage such as Backblaze B2:
+
+   ```bash
+   (
+     read -rp  "Repository (s3:https://<endpoint>/<bucket>/minecraft): " R
+     read -rp  "Access key ID: " K
+     read -rsp "Secret access key (hidden): " A; echo
+     read -rsp "Restic password (hidden): " P; echo
+     kubectl create secret generic minecraft-backup -n minecraft --from-env-file=/dev/stdin <<EOF
+   RESTIC_REPOSITORY=$R
+   AWS_ACCESS_KEY_ID=$K
+   AWS_SECRET_ACCESS_KEY=$A
+   RESTIC_PASSWORD=$P
+   EOF
+   )
+   ```
+
+   Choose your own restic password and keep a copy somewhere other than the server. **Without it, the backups cannot be opened.**
+
+2. Turn backups on in your values. This restarts the server:
+
+   ```yaml
+   backup:
+     enabled: true
+     secrets:
+       - minecraft-backup
+   ```
+
+3. Check that it works:
+
+   ```bash
+   kubectl logs -n minecraft minecraft-0 -c backup
+   kubectl exec -n minecraft minecraft-0 -c backup -- restic snapshots
+   kubectl exec -n minecraft minecraft-0 -c backup -- backup now
+   ```
+
+Try restoring a backup before you rely on it.
+
+### Customizing Backups
+
+`backup.env` accepts any [`mc-backup` environment variable](https://github.com/itzg/docker-mc-backup#environment-variables). Yours are merged with the chart's defaults, so only list what you want to change. Set one to `null` to use `mc-backup`'s own default instead:
+
+```yaml
+backup:
+  env:
+    BACKUP_INTERVAL: 6h
+    PAUSE_IF_NO_PLAYERS: true
+    PRUNE_RESTIC_RETENTION: "--keep-daily 14"
+    EXCLUDES: null
+```
+
+Put passwords and keys in a Secret, not in `backup.env`.
+
+* **Excluded files:** by default, `.jar` files, logs and caches are not backed up. If you add plugins or mods by hand, keep your own copies, or set `EXCLUDES` to `""` to back up everything.
+* **Failure alerts:** add `HEALTHCHECK_URL` to one of your Secrets, set to a [healthchecks.io](https://healthchecks.io) ping URL, to report the result of each backup. Setting your own `POST_BACKUP_SCRIPT` replaces this.
+* **Other methods:** set `BACKUP_METHOD`. Methods that write to a folder, such as `tar`, need a volume mounted at `/backups` using `extraVolumes` and `backup.extraVolumeMounts`.
+* **Network access:** the chart's `NetworkPolicy` only allows public ports 80 and 443, so SFTP and storage on your own network are blocked unless you [allow them](#allowing-more-outgoing-connections). SFTP also needs an SSH key and known host mounted in the backup container.
+* **When something is wrong:** a failed backup is retried after five minutes and does not affect players. A Secret that does not exist stops the whole pod from becoming ready, so create it first.
+
+## Allowing More Outgoing Connections
+
+The server can only connect out to DNS and to public addresses on ports 80 and 443. To allow more, such as a NAS for backups or a database for a plugin, add standard Kubernetes egress rules:
+
+```yaml
+networkPolicy:
+  extraEgress:
+    - to:
+        - ipBlock:
+            cidr: 192.168.1.50/32
+      ports:
+        - protocol: TCP
+          port: 22
+```
+
+These rules apply to the whole pod, including Minecraft and its plugins, so name a single address and port where you can. A rule without `to` allows that port to every address, and one without `ports` allows every port.
 
 ## Access From Outside Your Network
 
