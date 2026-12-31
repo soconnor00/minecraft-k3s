@@ -24,7 +24,14 @@
   envFrom:
     {{- range . }}
     - secretRef:
+        {{- if kindIs "string" . }}
         name: {{ . | quote }}
+        {{- else }}
+        name: {{ .name | quote }}
+        {{- if .optional }}
+        optional: true
+        {{- end }}
+        {{- end }}
     {{- end }}
   {{- end }}
   env:

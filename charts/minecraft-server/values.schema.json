@@ -119,7 +119,20 @@
         },
         "secrets": {
           "type": "array",
-          "items": { "type": "string", "minLength": 1 },
+          "items": {
+            "oneOf": [
+              { "type": "string", "minLength": 1 },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1 },
+                  "optional": { "type": "boolean" }
+                }
+              }
+            ]
+          },
           "uniqueItems": true
         },
         "env": {

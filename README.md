@@ -89,7 +89,7 @@ helm upgrade --install minecraft oci://ghcr.io/soconnor00/charts/minecraft-serve
 | `persistence.storageClassName` | `local-path` | StorageClass for world data at `/data`. |
 | `persistence.keepOnUninstall` | `true` | Adds `helm.sh/resource-policy: keep` to prevent Helm from deleting the PVC on uninstall. |
 | `backup.enabled` | `false` | Adds a backup sidecar; see [Backups](#backups). |
-| `backup.secrets` | `[]` | Names of Secrets whose keys are passed to the backup container as environment variables. |
+| `backup.secrets` | `[]` | Secrets whose keys are passed to the backup container as environment variables. Use a name, or `name` and `optional: true` for one that may not exist. |
 | `backup.env` | restic, every 24h | Environment variables for the backup container. |
 | `backup.image`, `backup.resources`, `backup.extraVolumeMounts` | see `values.yaml` | Image, resources and extra mounts for the backup container. |
 | `networkPolicy.enabled` | `true` | Only allows incoming connections to the Minecraft port, and outgoing ones to DNS and public ports 80 and 443. Applies to sidecars too. |
@@ -178,10 +178,19 @@ backup:
 Put passwords and keys in a Secret, not in `backup.env`.
 
 * **Excluded files:** by default, `.jar` files, logs and caches are not backed up. If you add plugins or mods by hand, keep your own copies, or set `EXCLUDES` to `""` to back up everything.
-* **Failure alerts:** add `HEALTHCHECK_URL` to one of your Secrets, set to a [healthchecks.io](https://healthchecks.io) ping URL, to report the result of each backup. Setting your own `POST_BACKUP_SCRIPT` replaces this.
+* **Failure alerts:** add `HEALTHCHECK_URL` to one of your Secrets, set to a [healthchecks.io](https://healthchecks.io) ping URL, to report the result of each backup. Setting your own `POST_BACKUP_SCRIPT` replaces this. If you keep it in a separate Secret, mark that Secret as optional so the server can start without it:
+
+  ```yaml
+  backup:
+    secrets:
+      - minecraft-backup
+      - name: minecraft-backup-alerts
+        optional: true
+  ```
+
 * **Other methods:** set `BACKUP_METHOD`. Methods that write to a folder, such as `tar`, need a volume mounted at `/backups` using `extraVolumes` and `backup.extraVolumeMounts`.
 * **Network access:** the chart's `NetworkPolicy` only allows public ports 80 and 443, so SFTP and storage on your own network are blocked unless you [allow them](#allowing-more-outgoing-connections). SFTP also needs an SSH key and known host mounted in the backup container.
-* **When something is wrong:** a failed backup is retried after five minutes and does not affect players. A Secret that does not exist stops the whole pod from becoming ready, so create it first.
+* **When something is wrong:** a failed backup is retried after five minutes and does not affect players. A Secret that does not exist stops the whole pod from becoming ready, so create it first or mark it as optional.
 
 ## Allowing More Outgoing Connections
 
