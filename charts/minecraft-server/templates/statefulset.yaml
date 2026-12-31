@@ -1,3 +1,7 @@
+{{- $icon := .Values.minecraft.icon }}
+{{- if and $icon.url $icon.configMap }}
+{{- fail "Set only one of minecraft.icon.url and minecraft.icon.configMap" }}
+{{- end }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -43,6 +47,10 @@ spec:
               value: {{ .Values.minecraft.type | quote }}
             - name: VERSION
               value: {{ .Values.minecraft.version | quote }}
+            {{- with .Values.minecraft.paperBuild }}
+            - name: PAPER_BUILD
+              value: {{ . | quote }}
+            {{- end }}
             - name: MEMORY
               value: {{ .Values.minecraft.memory | quote }}
             - name: ONLINE_MODE
@@ -57,6 +65,20 @@ spec:
             {{- end }}
             - name: TZ
               value: {{ .Values.minecraft.tz | quote }}
+            {{- with .Values.minecraft.motd }}
+            - name: MOTD
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if kindIs "bool" .Values.minecraft.hideOnlinePlayers }}
+            - name: HIDE_ONLINE_PLAYERS
+              value: {{ ternary "TRUE" "FALSE" .Values.minecraft.hideOnlinePlayers | quote }}
+            {{- end }}
+            {{- if or $icon.url $icon.configMap }}
+            - name: ICON
+              value: {{ $icon.url | default (printf "/server-icon/%s" $icon.key) | quote }}
+            - name: OVERRIDE_ICON
+              value: "TRUE"
+            {{- end }}
             {{- with .Values.minecraft.plugins.modrinthProjects }}
             - name: MODRINTH_PROJECTS
               value: {{ join "," . | quote }}
@@ -76,6 +98,11 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            {{- if $icon.configMap }}
+            - name: server-icon
+              mountPath: /server-icon
+              readOnly: true
+            {{- end }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -98,6 +125,11 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "minecraft-server.fullname" . }}-data
+        {{- if $icon.configMap }}
+        - name: server-icon
+          configMap:
+            name: {{ $icon.configMap }}
+        {{- end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

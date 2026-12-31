@@ -24,6 +24,7 @@
         "eula": { "type": "boolean" },
         "type": { "type": "string", "minLength": 1 },
         "version": { "type": "string", "minLength": 1 },
+        "paperBuild": { "type": "string", "pattern": "^[0-9]*$" },
         "memory": { "type": "string", "pattern": "^[0-9]+[GM]$" },
         "onlineMode": { "type": "boolean" },
         "enableWhitelist": { "type": "boolean" },
@@ -36,6 +37,17 @@
           "uniqueItems": true
         },
         "tz": { "type": "string" },
+        "motd": { "type": "string" },
+        "hideOnlinePlayers": { "type": ["boolean", "null"] },
+        "icon": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "url": { "type": "string", "pattern": "^(https?://.+)?$" },
+            "configMap": { "type": "string" },
+            "key": { "type": "string", "pattern": "^[-._a-zA-Z0-9]+$" }
+          }
+        },
         "plugins": {
           "type": "object",
           "additionalProperties": false,

@@ -10,11 +10,18 @@ minecraft:
   eula: true
   type: PAPER
   version: "26.3"
+  paperBuild: ""
   memory: "2G"
   onlineMode: true
   enableWhitelist: true
   whitelist: []
   tz: "UTC"
+  motd: ""
+  hideOnlinePlayers: null
+  icon:
+    url: ""
+    configMap: ""
+    key: server-icon.png
   plugins:
     modrinthProjects: []
 

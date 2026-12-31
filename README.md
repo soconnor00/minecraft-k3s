@@ -71,9 +71,14 @@ helm upgrade --install minecraft oci://ghcr.io/soconnor00/charts/minecraft-serve
 | `image.tag` | `2026.12.1-java25` | Pinned `itzg/minecraft-server` release. |
 | `image.pullPolicy` | `IfNotPresent` | Avoids re-pulling `itzg/minecraft-server` on every restart. |
 | `minecraft.version` | `26.3` | Minecraft version. Back up first: a newer version upgrades the world, which can't be undone by changing it back. |
+| `minecraft.paperBuild` | `""` | Paper build to run, such as `"278"`. Uses the latest build for `minecraft.version` when empty. Change both together. Only applies when `minecraft.type` is `PAPER`. |
 | `minecraft.memory` | `2G` | Java heap size. Keep it well below `resources.limits.memory`, since Java needs extra memory on top. |
 | `minecraft.onlineMode` | `true` | Checks that players own the account they join with. The whitelist can't be trusted without it. |
 | `minecraft.enableWhitelist` | `true` | Only lets whitelisted players join. |
+| `minecraft.motd` | `""` | Message in the server list. Use `§` codes for colors and `\n` for a second line. |
+| `minecraft.hideOnlinePlayers` | `null` | Set to `true` to show only the player count in the server list, not names. |
+| `minecraft.icon.url` | `""` | Address of an image to use as the server icon. |
+| `minecraft.icon.configMap` / `minecraft.icon.key` | `""` / `server-icon.png` | Use an image stored in a ConfigMap instead; see [Server Icon](#server-icon). |
 | `minecraft.plugins.modrinthProjects` | `[]` | List of Modrinth project slugs, optionally pinned to a version (e.g., `["viaversion", "coreprotect:25.0"]`). |
 | `minecraft.whitelist` | `[]` | List of player names. When set, it replaces the server's whitelist on every start. |
 | `resources` | 2560Mi / 3072Mi memory | CPU and memory requests and limits. |
@@ -87,6 +92,26 @@ helm upgrade --install minecraft oci://ghcr.io/soconnor00/charts/minecraft-serve
 | `podSecurityContext` / `securityContext` | `{}` | Optional pod and container security hardening overrides. |
 | `extraEnv`, `extraVolumes`, `extraVolumeMounts` | `[]` | Pass-through hooks for secrets, config maps, and extra volumes. |
 | `extraContainers` | `[]` | Sidecar containers added to the server pod, such as backups. |
+
+### Server Icon
+
+Store a 64×64 PNG in a ConfigMap, in the same namespace as the server:
+
+```bash
+kubectl create configmap minecraft-icon -n minecraft --from-file=server-icon.png
+```
+
+Then set it in your values:
+
+```yaml
+minecraft:
+  icon:
+    configMap: minecraft-icon
+```
+
+Restart the server after changing the image. If you deploy the image with Flux, add it to `.sourceignore` with a leading `!`, because Flux skips `.png` files by default.
+
+Clearing `motd`, `hideOnlinePlayers` or `icon` leaves the last value in the world volume. To undo one, set a new value instead, such as `hideOnlinePlayers: false`.
 
 ## Access From Outside Your Network
 
