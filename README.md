@@ -44,7 +44,7 @@ Install a published version of the chart, with no need to clone this repository.
 
 ```bash
 helm upgrade --install minecraft oci://ghcr.io/soconnor00/charts/minecraft-server \
-  --version 0.5.1 \
+  --version 0.6.0 \
   --namespace minecraft --create-namespace
 ```
 
@@ -58,7 +58,7 @@ Keep server-specific configuration (hardware tuning, plugin lists, `NodePort`, w
 
 ```bash
 helm upgrade --install minecraft oci://ghcr.io/soconnor00/charts/minecraft-server \
-  --version 0.5.1 \
+  --version 0.6.0 \
   --namespace minecraft --create-namespace \
   -f /path/to/your-private-ops-repo/values-prod.yaml
 ```
