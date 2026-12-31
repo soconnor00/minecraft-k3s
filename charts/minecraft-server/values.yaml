@@ -74,8 +74,19 @@ terminationGracePeriodSeconds: 120
 automountServiceAccountToken: false
 hostUsers: true
 
-podSecurityContext: {}
-securityContext: {}
+podSecurityContext:
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
 extraEnv: []
 extraVolumes: []
 extraVolumeMounts: []

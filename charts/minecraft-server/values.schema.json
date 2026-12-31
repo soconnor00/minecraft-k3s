@@ -173,6 +173,7 @@
         "runAsUser": { "type": "integer", "minimum": 0 },
         "runAsGroup": { "type": "integer", "minimum": 0 },
         "fsGroup": { "type": "integer", "minimum": 0 },
+        "fsGroupChangePolicy": { "type": "string", "enum": ["Always", "OnRootMismatch"] },
         "seccompProfile": {
           "type": "object",
           "required": ["type"],

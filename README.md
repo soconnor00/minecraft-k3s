@@ -6,7 +6,7 @@ A reusable, hardened Helm chart for running a persistent **Paper** Minecraft ser
 
 * **Persistent storage:** Unconditional `local-path` PVC mounted at `/data`, with `helm.sh/resource-policy: keep` enabled by default (`persistence.keepOnUninstall: true`).
 * **Optional backups:** A built-in [`itzg/mc-backup`](https://github.com/itzg/docker-mc-backup) sidecar saves the world on a schedule, off by default. See [Backups](#backups).
-* **Hardening defaults:** Toggleable `NetworkPolicy`, `podSecurityContext` / `securityContext` pass-throughs, and strict `values.schema.json` validation that rejects unknown settings.
+* **Hardening defaults:** Runs as a non-root user with no extra privileges, with a toggleable `NetworkPolicy` and strict `values.schema.json` validation that rejects unknown settings.
 * **Clean extension hooks:** `extraEnv`, `extraVolumes`, `extraVolumeMounts`, and `extraContainers` allow attaching secrets, config maps, or sidecars without modifying chart templates.
 * **Pi-friendly image defaults:** `image.pullPolicy` defaults to `IfNotPresent` to avoid redundant large image pulls on restart.
 
@@ -96,7 +96,8 @@ helm upgrade --install minecraft oci://ghcr.io/soconnor00/charts/minecraft-serve
 | `networkPolicy.extraEgress` | `[]` | Extra outgoing connections to allow; see [Allowing More Outgoing Connections](#allowing-more-outgoing-connections). |
 | `automountServiceAccountToken` | `false` | Whether the pod gets a Kubernetes API token. The server does not need one. |
 | `hostUsers` | `true` | Set to `false` to run the pod in its own user namespace, so its users map to unprivileged IDs on the host. Needs support from the cluster and storage. |
-| `podSecurityContext` / `securityContext` | `{}` | Optional pod and container security hardening overrides. |
+| `podSecurityContext` | user, group and `fsGroup` 1000, `RuntimeDefault` seccomp | Pod security settings. Yours are merged with the defaults. |
+| `securityContext` | non-root, no privilege escalation, no capabilities | Security settings for the Minecraft and backup containers. Yours are merged with the defaults. |
 | `extraEnv`, `extraVolumes`, `extraVolumeMounts` | `[]` | Pass-through hooks for secrets, config maps, and extra volumes. |
 | `extraContainers` | `[]` | Sidecar containers added to the server pod. For backups, use `backup` instead. |
 
@@ -228,6 +229,36 @@ Before sharing the address:
 * **Limit what the agent can reach.** Give it a `NetworkPolicy` that only allows DNS, the Minecraft port and the public internet.
 
 ## Upgrading
+
+### To 0.6.0
+
+Back up your world first; the upgrade restarts the server.
+
+**The server no longer starts as root.** It now runs as user and group 1000 from the start, with no extra privileges. Before, the default image started as root and then switched to user 1000, so most worlds already belong to the right user. Check before upgrading:
+
+```bash
+kubectl exec -n minecraft minecraft-0 -c minecraft -- find /data -mindepth 1 ! -user 1000
+```
+
+If this prints nothing, you can upgrade. If it lists files, the server may not be able to write to them, so do one of these:
+
+* **Keep your current user:** if you run the server as a different user, such as with `UID` and `GID` in `extraEnv`, set the IDs here instead. Those variables no longer have any effect:
+
+  ```yaml
+  podSecurityContext:
+    runAsUser: 1001
+    runAsGroup: 1001
+    fsGroup: 1001
+  ```
+
+* **Go back to the old behavior:** use `null`, because `{}` keeps the defaults:
+
+  ```yaml
+  podSecurityContext: null
+  securityContext: null
+  ```
+
+If you use backups that write to a folder, such as `tar`, that folder must also be writable by the same user. Containers in `extraContainers` get the pod settings too, unless they set their own.
 
 ### To 0.3.0
 
